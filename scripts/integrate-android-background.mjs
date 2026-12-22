@@ -17,12 +17,10 @@ function run(command, args) {
 if (!fs.existsSync(templatesDir)) {
   throw new Error('android-templates folder was not found. Run this command from the Yumi Music project.');
 }
-
 if (!fs.existsSync(androidDir)) {
   console.log('Android project not found. Generating it with Capacitor...');
   run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['cap', 'add', 'android']);
 }
-
 if (!fs.existsSync(manifestPath)) {
   throw new Error('AndroidManifest.xml was not generated. Check that @capacitor/android is installed.');
 }
@@ -46,7 +44,6 @@ for (const permission of permissions) {
     manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="' + permission + '" />\n    <application');
   }
 }
-
 if (!manifest.includes('com.yumi.musicplayer.YumiMediaSessionService')) {
   const service = '        <service\n' +
     '            android:name="com.yumi.musicplayer.YumiMediaSessionService"\n' +
@@ -54,7 +51,17 @@ if (!manifest.includes('com.yumi.musicplayer.YumiMediaSessionService')) {
     '            android:foregroundServiceType="mediaPlayback" />\n    ';
   manifest = manifest.replace(/<\/application>/, service + '</application>');
 }
-
 fs.writeFileSync(manifestPath, manifest);
-\n// Media3 ExoPlayer is used by the native foreground service (Android 5.0+).\nconst appGradlePath = path.join(androidDir, 'app/build.gradle');\nif (fs.existsSync(appGradlePath)) {\n  let gradle = fs.readFileSync(appGradlePath, 'utf8');\n  if (!gradle.includes('androidx.media3:media3-exoplayer')) {\n    const media3 = \\`\\n\\ndependencies {\\n    implementation "androidx.media3:media3-exoplayer:1.11.1"\\n}\\n\\`;\n    gradle += media3;\n    fs.writeFileSync(appGradlePath, gradle);\n  }\n}\n\nconsole.log('Yumi Music Android Media3 background playback has been integrated.');
+
+// Media3 ExoPlayer is used by the native foreground service.
+const appGradlePath = path.join(androidDir, 'app/build.gradle');
+if (fs.existsSync(appGradlePath)) {
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+  if (!gradle.includes('androidx.media3:media3-exoplayer')) {
+    gradle += '\n\ndependencies {\n    implementation "androidx.media3:media3-exoplayer:1.11.1"\n}\n';
+    fs.writeFileSync(appGradlePath, gradle);
+  }
+}
+
+console.log('Yumi Music Android Media3 background playback has been integrated.');
 console.log('Next run: npx cap sync android');
