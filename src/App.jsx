@@ -628,6 +628,8 @@ export default function App() {
     } catch (_) { return { intensity: 1, speed: 1, glow: 1 }; }
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [directStreamUrl, setDirectStreamUrl] = useState('');
+  const [directStreamError, setDirectStreamError] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [playbackMode, setPlaybackMode] = useState('audio');
   const [dragOffset, setDragOffset] = useState(0);
@@ -994,6 +996,17 @@ export default function App() {
     const g = ensureAudioGraph();
     if (g?.ctx.state === 'suspended') g.ctx.resume().catch(() => {});
     const a = audioRef.current;
+    if (track.isDirect) {
+      setPlaybackMode('audio');
+      keepAliveAudioRef.current?.pause();
+      corsRetryRef.current = true;
+      a.removeAttribute('crossorigin');
+      a.src = track.url;
+      a.load();
+      await startBackgroundService(track);
+      if (!nativeBackgroundRef.current) a.play().catch(() => setIsPlaying(false));
+      return;
+    }
     if (track.isLocal) {
       setPlaybackMode('audio');
       keepAliveAudioRef.current?.pause();
@@ -1023,7 +1036,7 @@ export default function App() {
 
   const handleAudioError = () => {
     const track = currentTrackRef.current;
-    if (!track || track.isLocal) return;
+    if (!track || track.isLocal || track.isDirect) return;
     const a = audioRef.current;
     if (playbackMode === 'audio' && a?.src && !corsRetryRef.current) {
       corsRetryRef.current = true;
@@ -1114,6 +1127,24 @@ export default function App() {
       YumiMediaSession.controlPlayback({ action: 'seek', position: num }).catch(() => {});
     } else if (playbackMode === 'audio' && audioRef.current) audioRef.current.currentTime = num;
     else if (ytPlayerRef.current?.seekTo) ytPlayerRef.current.seekTo(num, true);
+  };
+
+  const handleDirectStreamSubmit = (e) => {
+    e?.preventDefault?.();
+    setDirectStreamError('');
+    let parsed;
+    try { parsed = new URL(directStreamUrl.trim()); } catch (_) {
+      setDirectStreamError(tr('أدخل رابط صوت صحيح يبدأ بـ https:// أو http://', 'Enter a valid audio URL starting with https:// or http://', 'Entrez une URL audio valide commençant par https:// ou http://'));
+      return;
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      setDirectStreamError(tr('يسمح فقط بروابط HTTP أو HTTPS', 'Only HTTP or HTTPS links are supported', 'Seules les URL HTTP ou HTTPS sont prises en charge'));
+      return;
+    }
+    const name = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || parsed.hostname).replace(/\\.[a-z0-9]{2,5}$/i, '').replace(/[-_]/g, ' ');
+    const track = { id: `direct-${Date.now()}`, name: name || parsed.hostname, artist: parsed.hostname, url: parsed.href, isDirect: true };
+    setDirectStreamUrl('');
+    playTrack(track, [track]);
   };
 
   const handleFolderSelect = (e) => {
@@ -1312,6 +1343,12 @@ export default function App() {
             <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 text-center space-y-3">
               <h3 className="font-bold text-base">{tr('مكتبة الموسيقى على جهازك', 'Your on-device music library', 'Votre bibliothèque locale')}</h3>
               <p className="text-xs text-slate-400">{tr('اختر مجلد الصوتيات لتشغيلها بدون إنترنت', 'Pick an audio folder to play offline', 'Choisissez un dossier audio pour écouter hors ligne')}</p>
+              <form onSubmit={handleDirectStreamSubmit} className="space-y-2 text-start">
+                <label className="block text-xs font-semibold text-slate-300">{tr('تشغيل رابط صوت مباشر (يدعم الخلفية)', 'Play a direct audio link (background supported)', 'Lire un lien audio direct (arrière-plan pris en charge)')}</label>
+                <input dir="ltr" type="url" inputMode="url" autoComplete="url" value={directStreamUrl} onChange={(e) => { setDirectStreamUrl(e.target.value); setDirectStreamError(''); }} placeholder="https://example.com/song.mp3" className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-3 text-sm text-white outline-none focus:border-indigo-400" />
+                {directStreamError && <p className="text-xs text-rose-300">{directStreamError}</p>}
+                <button type="submit" disabled={!directStreamUrl.trim()} className={`w-full ${activeTheme.accent} disabled:opacity-40 px-4 py-2.5 rounded-xl text-sm font-bold`}>{tr('تشغيل الرابط', 'Play link', 'Lire le lien')}</button>
+              </form>
               <input type="file" ref={fileInputRef} onChange={handleFolderSelect} webkitdirectory="true" directory="true" multiple accept="audio/*" className="hidden" />
               <button onClick={() => fileInputRef.current?.click()} className={`inline-flex items-center gap-2 ${activeTheme.accent} px-5 py-2.5 rounded-xl text-sm font-medium transition`}>
                 <FolderOpen className="w-4 h-4" /> {tr('اختيار مجلد الموسيقى', 'Choose music folder', 'Choisir le dossier de musique')}
