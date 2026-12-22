@@ -645,10 +645,12 @@ export default function App() {
   const lastPosRef = useRef(0);
   const handlersRef = useRef({});
   const isPlayingRef = useRef(false);
+  const playbackModeRef = useRef(playbackMode);
   const currentTrackRef = useRef(null);
   const repeatOneRef = useRef(false);
   const shuffleEnabledRef = useRef(false);
   isPlayingRef.current = isPlaying;
+  playbackModeRef.current = playbackMode;
   currentTrackRef.current = currentTrack;
   repeatOneRef.current = repeatOne;
   shuffleEnabledRef.current = shuffleEnabled;
@@ -739,11 +741,17 @@ export default function App() {
     let listener = null;
     try {
       listener = CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (!isActive && isPlayingRef.current) startBackgroundService(currentTrackRef.current);
+        if (!isActive && isPlayingRef.current) {
+          if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
+          else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
+        }
       });
     } catch (_) {}
     const handleVisibility = () => {
-      if (document.hidden && isPlayingRef.current) startBackgroundService(currentTrackRef.current);
+      if (document.hidden && isPlayingRef.current) {
+        if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
+        else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     let mediaActionListener;
@@ -780,7 +788,8 @@ export default function App() {
     if ('mediaSession' in navigator) {
       try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; } catch (_) {}
     }
-    if (currentTrack) YumiMediaSession.updatePlaybackState({ isPlaying, position: playbackMode === 'audio' ? (audioRef.current?.currentTime || 0) : 0, duration }).catch(() => {});
+    if (currentTrack && playbackMode === 'audio') YumiMediaSession.updatePlaybackState({ isPlaying, position: audioRef.current?.currentTime || 0, duration }).catch(() => {});
+    else if (playbackMode === 'youtube') YumiMediaSession.stopMediaSession().catch(() => {});
   }, [isPlaying, currentTrack, duration, playbackMode]);
 
   useEffect(() => {
