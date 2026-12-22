@@ -1,21 +1,30 @@
 package com.yumi.musicplayer;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;\nimport android.app.Activity;\nimport android.content.ClipData;\nimport android.database.Cursor;\nimport android.net.Uri;\nimport android.provider.OpenableColumns;\nimport com.getcapacitor.ActivityResult;\nimport com.getcapacitor.JSArray;\nimport com.getcapacitor.annotation.ActivityCallback;\nimport org.json.JSONException;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
-import android.Manifest;
+import android.provider.OpenableColumns;
 
-import com.getcapacitor.PermissionState;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
-
+import com.getcapacitor.ActivityResult;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import org.json.JSONException;
 
 @CapacitorPlugin(name = "YumiMediaSession", permissions = {
     @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
@@ -55,32 +64,44 @@ public class YumiMediaSessionPlugin extends Plugin {
     private void audioPickerResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Intent data = result.getData();
-        if (result.getResultCode() != Activity.RESULT_OK || data == null) { call.resolve(); return; }
+        if (result.getResultCode() != Activity.RESULT_OK || data == null) {
+            call.resolve();
+            return;
+        }
         JSArray tracks = new JSArray();
         ClipData clips = data.getClipData();
         try {
             if (clips != null) {
-                for (int i = 0; i < clips.getItemCount(); i++) addPickedUri(tracks, clips.getItemAt(i).getUri());
-            } else if (data.getData() != null) addPickedUri(tracks, data.getData());
+                for (int i = 0; i < clips.getItemCount(); i++) {
+                    addPickedUri(tracks, clips.getItemAt(i).getUri());
+                }
+            } else if (data.getData() != null) {
+                addPickedUri(tracks, data.getData());
+            }
             JSObject response = new JSObject();
             response.put("tracks", tracks);
             call.resolve(response);
-        } catch (Exception e) { call.reject("Could not read selected audio files", e); }
+        } catch (Exception e) {
+            call.reject("Could not read selected audio files", e);
+        }
     }
 
     private void addPickedUri(JSArray tracks, Uri uri) throws JSONException {
         if (uri == null) return;
-        try { getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-        catch (Exception ignored) {}
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
         String name = uri.getLastPathSegment();
         Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null);
         if (cursor != null) {
             try {
                 if (cursor.moveToFirst()) {
-                    int col = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (col >= 0) name = cursor.getString(col);
+                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (column >= 0) name = cursor.getString(column);
                 }
-            } finally { cursor.close(); }
+            } finally {
+                cursor.close();
+            }
         }
         JSObject item = new JSObject();
         item.put("uri", uri.toString());
