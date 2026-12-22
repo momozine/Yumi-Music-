@@ -96,7 +96,15 @@ public class YumiMediaSessionService extends Service {
             streamUrl = intent.getStringExtra("streamUrl");
             startPosition = (long) (intent.getDoubleExtra("position", 0) * 1000);
             duration = (long) (intent.getDoubleExtra("duration", 0) * 1000);
+
+            // Publish media metadata and an active playback state BEFORE posting
+            // the foreground notification. Android lock screens may otherwise
+            // hide a MediaStyle notification that has no session state yet.
+            isPlaying = true;
+            updateMetadata(null);
+            updatePlaybackState();
             startForeground(NOTIFICATION_ID, buildNotification());
+            updateNotification();
             preparePlayer();
             if (artworkUrl != null && !artworkUrl.isEmpty()) loadArtwork(artworkUrl);
         } else if (ACTION_UPDATE.equals(action)) {
@@ -192,7 +200,7 @@ public class YumiMediaSessionService extends Service {
         PendingIntent contentIntent = openIntent == null ? null : PendingIntent.getActivity(this, 10, openIntent, pendingFlags());
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title).setContentText(artist)
-            .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(isPlaying).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_TRANSPORT).setShowWhen(false).setContentIntent(contentIntent)
             .addAction(action(android.R.drawable.ic_media_previous, "السابق", "previous"))
             .addAction(action(isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, isPlaying ? "إيقاف" : "تشغيل", isPlaying ? "pause" : "play"))
