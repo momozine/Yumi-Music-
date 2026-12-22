@@ -63,11 +63,20 @@ public class YumiMediaSessionPlugin extends Plugin {
         intent.putExtra("title", call.getString("title", "Yumi Music"));
         intent.putExtra("artist", call.getString("artist", "Yumi Music"));
         intent.putExtra("artwork", call.getString("artwork", ""));
+        intent.putExtra("streamUrl", call.getString("streamUrl", ""));
         intent.putExtra("isPlaying", call.getBoolean("isPlaying", true));
         intent.putExtra("position", call.getDouble("position", 0.0));
         intent.putExtra("duration", call.getDouble("duration", 0.0));
         startService(intent);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void getPlaybackInfo(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("position", YumiMediaSessionService.getCurrentPositionMs() / 1000.0);
+        result.put("isPlaying", YumiMediaSessionService.isNativePlaying());
+        call.resolve(result);
     }
 
     @PluginMethod
