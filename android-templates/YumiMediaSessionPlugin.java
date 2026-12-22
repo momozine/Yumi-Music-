@@ -140,7 +140,7 @@ public class YumiMediaSessionPlugin extends Plugin {
         intent.putExtra("position", call.getDouble("position", 0.0));
         intent.putExtra("duration", call.getDouble("duration", 0.0));
         intent.putExtra("queue", call.getString("queue", "[]"));
-        intent.putExtra("queueIndex", (int) call.getDouble("queueIndex", 0.0));
+        intent.putExtra("queueIndex", call.getDouble("queueIndex", 0.0).intValue());
         startService(intent);
         call.resolve();
     }
