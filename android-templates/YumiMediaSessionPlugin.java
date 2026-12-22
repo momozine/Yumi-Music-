@@ -83,9 +83,7 @@ public class YumiMediaSessionPlugin extends Plugin {
 
     @PluginMethod
     public void stopMediaSession(PluginCall call) {
-        Intent intent = new Intent(getContext(), YumiMediaSessionService.class);
-        intent.setAction(YumiMediaSessionService.ACTION_STOP);
-        startService(intent);
+        getContext().stopService(new Intent(getContext(), YumiMediaSessionService.class));
         call.resolve();
     }
 
