@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "assets:generate": "npx capacitor-assets generate --android"
+    "assets:generate": "npx capacitor-assets generate --android",
+    "android:integrate": "node scripts/integrate-android-background.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.0",
