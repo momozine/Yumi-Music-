@@ -53,6 +53,10 @@ public class YumiMediaSessionService extends Service {
         try { return instance != null && instance.player != null && instance.player.isPlaying(); }
         catch (Exception ignored) { return false; }
     }
+    public static long getCurrentDurationMs() {
+        try { return instance != null && instance.player != null ? instance.player.getDuration() : 0L; }
+        catch (Exception ignored) { return 0L; }
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -142,6 +146,7 @@ public class YumiMediaSessionService extends Service {
             player.setOnPreparedListener(mp -> {
                 try {
                     if (startPosition > 0) mp.seekTo((int) startPosition);
+                    duration = mp.getDuration();
                     mp.start();
                     isPlaying = true;
                     updatePlaybackState();
