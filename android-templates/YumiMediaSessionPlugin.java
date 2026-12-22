@@ -5,6 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.Manifest;
+
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -12,7 +17,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-@CapacitorPlugin(name = "YumiMediaSession")
+@CapacitorPlugin(name = "YumiMediaSession", permissions = {
+    @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+})
 public class YumiMediaSessionPlugin extends Plugin {
     private BroadcastReceiver mediaReceiver;
 
@@ -32,6 +39,21 @@ public class YumiMediaSessionPlugin extends Plugin {
         } else {
             getContext().registerReceiver(mediaReceiver, filter);
         }
+    }
+
+    @PluginMethod
+    public void requestNotificationsPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve();
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        if (getPermissionState("notifications") == PermissionState.GRANTED) call.resolve();
+        else call.reject("Notification permission is required to show Yumi on the lock screen.");
     }
 
     @PluginMethod
