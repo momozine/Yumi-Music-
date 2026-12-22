@@ -42,6 +42,53 @@ public class YumiMediaSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void pickAudioFiles(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, intent, "audioPickerResult");
+    }
+
+    @ActivityCallback
+    private void audioPickerResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null) { call.resolve(); return; }
+        JSArray tracks = new JSArray();
+        ClipData clips = data.getClipData();
+        try {
+            if (clips != null) {
+                for (int i = 0; i < clips.getItemCount(); i++) addPickedUri(tracks, clips.getItemAt(i).getUri());
+            } else if (data.getData() != null) addPickedUri(tracks, data.getData());
+            JSObject response = new JSObject();
+            response.put("tracks", tracks);
+            call.resolve(response);
+        } catch (Exception e) { call.reject("Could not read selected audio files", e); }
+    }
+
+    private void addPickedUri(JSArray tracks, Uri uri) throws JSONException {
+        if (uri == null) return;
+        try { getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) {}
+        String name = uri.getLastPathSegment();
+        Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null);
+        if (cursor != null) {
+            try {
+                if (cursor.moveToFirst()) {
+                    int col = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (col >= 0) name = cursor.getString(col);
+                }
+            } finally { cursor.close(); }
+        }
+        JSObject item = new JSObject();
+        item.put("uri", uri.toString());
+        item.put("name", name == null ? "Audio" : name);
+        tracks.put(item);
+    }
+
+    @PluginMethod
     public void requestNotificationsPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
             call.resolve();
