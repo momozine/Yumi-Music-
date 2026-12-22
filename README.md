@@ -1,30 +1,40 @@
 # Yumi Music Player (v1.6.0)
 
-## خطوات التشغيل والبناء للأندرويد (Capacitor):
-1. تثبيت الحزم:
+## بناء نسخة Android مع التشغيل في الخلفية وشاشة القفل
+
+1. تثبيت الحزم وبناء ملفات التطبيق:
    ```bash
    npm install
-   ```
-2. بناء ملفات الويب:
-   ```bash
    npm run build
-   ```
-3. إضافة منصة أندرويد وتوليد الأيقونات وشاشة البداية:
-   ```bash
    npx cap add android
    npm run assets:generate
    ```
-4. تأكد من تثبيت الحزم عبر `npm install` (ومنها إضافة Foreground Service الموجودة في package.json).\n5. نسخ إعدادات الخلفية من مجلد `android-templates/` إلى مشروع أندرويد:
-   - انسخ الصلاحيات من `AndroidManifest-permissions.xml` إلى `android/app/src/main/AndroidManifest.xml`.
-   - استبدل محتوى `android/app/src/main/java/com/yumi/musicplayer/MainActivity.java` بمحتوى `MainActivity-background.java`.
-6. المزامنة وفتح Android Studio لتصدير APK:
+
+2. انسخ ملفات Java التالية إلى:
+   `android/app/src/main/java/com/yumi/musicplayer/`
+   - `android-templates/MainActivity-background.java` إلى `MainActivity.java`
+   - `android-templates/YumiMediaSessionPlugin.java`
+   - `android-templates/YumiMediaSessionService.java`
+
+3. افتح `android/app/src/main/AndroidManifest.xml`:
+   - أضف الصلاحيات الموجودة في `android-templates/AndroidManifest-permissions.xml` داخل `<manifest>`.
+   - أضف تعريف الخدمة الموجود في الملف نفسه داخل `<application>`.
+
+4. نفّذ المزامنة وافتح Android Studio:
    ```bash
-   npx cap sync
+   npx cap sync android
    npx cap open android
    ```
+   ثم ابنِ APK جديداً وثبّته على الهاتف.
 
-## ملاحظات التشغيل في الخلفية
-- التشغيل المستمر يعتمد على بناء Android الأصلي وتفعيل Foreground Service وصلاحيات الإشعارات/تشغيل الوسائط، وليس على معاينة المتصفح.
-- بعض الشركات المصنّعة توقف التطبيقات بسبب تحسين البطارية؛ اسمح للتطبيق بالعمل في الخلفية وأوقف تحسين البطارية له من إعدادات الهاتف.
-- تشغيل فيديو YouTube داخل WebView ليس مضمون الاستمرار بعد إطفاء الشاشة؛ استخدم مصدر الصوت المباشر (وضع audio) للاستقرار الأفضل.
-- لا يمكن ضمان استمرار التشغيل بعد إغلاق التطبيق قسرياً من شاشة التطبيقات الحديثة أو إيقافه يدوياً.
+## ما الذي يقدمه دعم شاشة القفل؟
+- جلسة وسائط Android أصلية وبيانات اسم الأغنية والفنان.
+- إشعار تشغيل وسائط بأزرار السابق والتشغيل/الإيقاف والتالي.
+- تمرير أوامر شاشة القفل إلى مشغل Yumi داخل التطبيق.
+- صورة الغلاف تُحمّل من رابط صورة الأغنية عند توفره.
+
+## ملاحظات مهمة
+- التشغيل في الخلفية مخصص لمصادر الصوت المباشرة (audio) والملفات المحلية. تشغيل YouTube داخل WebView لا يمكن ضمان استمراره بعد إطفاء الشاشة.
+- اسمح بإشعارات Yumi Music من إعدادات الهاتف؛ أندرويد 13 وما بعده قد يتطلب إذن الإشعارات.
+- إذا أوقف الهاتف التطبيق بسبب إدارة البطارية، اسمح له بالعمل في الخلفية وأوقف تحسين البطارية له.
+- إغلاق التطبيق قسرياً أو اختيار Force stop قد يوقف التشغيل، ولا يمكن ضمان استعادته في هذه الحالة.
