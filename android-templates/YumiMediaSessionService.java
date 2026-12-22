@@ -132,10 +132,17 @@ public class YumiMediaSessionService extends Service {
                     isPlaying = true;
                     updatePlaybackState();
                     updateNotification();
+                    sendAction("prepared");
                 } catch (Exception e) { sendAction("error"); }
             });
             player.setOnCompletionListener(mp -> { isPlaying = false; updatePlaybackState(); sendAction("ended"); });
-            player.setOnErrorListener((mp, what, extra) -> { isPlaying = false; updatePlaybackState(); sendAction("error"); return true; });
+            player.setOnErrorListener((mp, what, extra) -> {
+                isPlaying = false;
+                updatePlaybackState();
+                updateNotification();
+                sendAction("error");
+                return true;
+            });
             player.prepareAsync();
         } catch (Exception e) {
             sendAction("error");
