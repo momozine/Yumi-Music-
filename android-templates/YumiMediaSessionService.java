@@ -82,6 +82,20 @@ public class YumiMediaSessionService extends Service {
             else sendAction(command);
             return START_NOT_STICKY;
         }
+        if ("com.yumi.musicplayer.PLAY".equals(action)) {
+            startPlayer();
+            return START_NOT_STICKY;
+        }
+        if ("com.yumi.musicplayer.PAUSE".equals(action)) {
+            pausePlayer();
+            return START_NOT_STICKY;
+        }
+        if ("com.yumi.musicplayer.SEEK".equals(action)) {
+            long seekPosition = intent.getLongExtra("positionMs", 0L);
+            try { if (player != null) player.seekTo((int) Math.max(0L, seekPosition)); } catch (Exception ignored) {}
+            updatePlaybackState();
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             stopPlayer();
             stopForeground(true);
