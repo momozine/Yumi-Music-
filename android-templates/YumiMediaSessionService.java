@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.media.MediaMetadata;
 import android.media.AudioManager;
@@ -14,6 +16,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -39,6 +47,10 @@ public class YumiMediaSessionService extends Service {
     private String streamUrl = "";
     private boolean isPlaying = false;
     private long startPosition = 0;
+    private long durationMs = 0;
+    private Bitmap artworkBitmap;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int artworkRequestId = 0;
 
     public static long getCurrentPositionMs() {
         try { return instance != null && instance.player != null ? instance.player.getCurrentPosition() : 0L; }
@@ -99,10 +111,13 @@ public class YumiMediaSessionService extends Service {
             artworkUrl = intent.getStringExtra("artwork");
             streamUrl = intent.getStringExtra("streamUrl");
             startPosition = (long) (intent.getDoubleExtra("position", 0) * 1000);
+            durationMs = (long) (intent.getDoubleExtra("duration", 0) * 1000);
             isPlaying = true;
+            artworkBitmap = null;
             updateMetadata();
             updatePlaybackState();
             startForeground(NOTIFICATION_ID, buildNotification());
+            loadArtwork(artworkUrl);
             preparePlayer();
         } else if (ACTION_UPDATE.equals(action)) {
             isPlaying = intent.getBooleanExtra("isPlaying", false);
@@ -124,6 +139,9 @@ public class YumiMediaSessionService extends Service {
                 @Override public void onPlaybackStateChanged(int state) {
                     if (state == Player.STATE_READY) {
                         if (startPosition > 0) player.seekTo(startPosition);
+                        long actualDuration = player.getDuration();
+                        if (actualDuration != C.TIME_UNSET && actualDuration > 0) durationMs = actualDuration;
+                        updateMetadata();
                         sendAction("prepared");
                         updatePlaybackState(); updateNotification();
                     } else if (state == Player.STATE_ENDED) {
@@ -159,12 +177,47 @@ public class YumiMediaSessionService extends Service {
         if (playbackWakeLock != null && playbackWakeLock.isHeld()) playbackWakeLock.release();
     }
 
+    private void loadArtwork(String url) {
+        final int requestId = ++artworkRequestId;
+        if (url == null || url.trim().isEmpty()) return;
+        new Thread(() -> {
+            Bitmap bitmap = null;
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(7000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "Yumi Music");
+                try (InputStream input = connection.getInputStream()) {
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inSampleSize = 2;
+                    bitmap = BitmapFactory.decodeStream(input, null, options);
+                }
+            } catch (Exception error) {
+                sendAction("artworkError");
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final Bitmap result = bitmap;
+            mainHandler.post(() -> {
+                if (requestId != artworkRequestId || result == null || mediaSession == null) return;
+                artworkBitmap = result;
+                updateMetadata();
+                updateNotification();
+            });
+        }, "YumiArtworkLoader").start();
+    }
+
     private void updateMetadata() {
         if (mediaSession == null) return;
-        mediaSession.setMetadata(new MediaMetadata.Builder()
+        MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title == null ? "Yumi Music" : title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null ? "Yumi Music" : artist)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Yumi Music").build());
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Yumi Music")
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+        if (artworkBitmap != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ART, artworkBitmap);
+        mediaSession.setMetadata(metadata.build());
     }
     private void updatePlaybackState() {
         if (mediaSession == null) return;
@@ -188,6 +241,7 @@ public class YumiMediaSessionService extends Service {
         b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title).setContentText(artist)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(isPlaying).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_TRANSPORT).setShowWhen(false).setContentIntent(content);
+        if (artworkBitmap != null) b.setLargeIcon(artworkBitmap);
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MAX);
         b.addAction(action(android.R.drawable.ic_media_previous, "السابق", "previous"))
             .addAction(action(isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, isPlaying ? "إيقاف" : "تشغيل", isPlaying ? "pause" : "play"))
@@ -218,6 +272,7 @@ public class YumiMediaSessionService extends Service {
         }
     }
     @Override public void onDestroy() {
+        artworkRequestId++;
         stopPlayer();
         if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
         instance = null; super.onDestroy();
