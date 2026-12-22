@@ -55,6 +55,11 @@ public class YumiMediaSessionService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) return START_NOT_STICKY;
         String action = intent.getAction();
+        if (action != null && action.startsWith("com.yumi.musicplayer.NOTIFY_")) {
+            String command = action.substring("com.yumi.musicplayer.NOTIFY_".length()).toLowerCase();
+            sendAction(command);
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             stopForeground(true);
             if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
