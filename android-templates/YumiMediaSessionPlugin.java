@@ -39,6 +39,10 @@ public class YumiMediaSessionPlugin extends Plugin {
             @Override public void onReceive(Context context, Intent intent) {
                 JSObject data = new JSObject();
                 data.put("action", intent.getStringExtra("action"));
+                data.put("title", intent.getStringExtra("title"));
+                data.put("artist", intent.getStringExtra("artist"));
+                data.put("streamUrl", intent.getStringExtra("streamUrl"));
+                data.put("queueIndex", intent.getIntExtra("queueIndex", 0));
                 notifyListeners("mediaAction", data);
             }
         };
@@ -135,6 +139,8 @@ public class YumiMediaSessionPlugin extends Plugin {
         intent.putExtra("isPlaying", call.getBoolean("isPlaying", true));
         intent.putExtra("position", call.getDouble("position", 0.0));
         intent.putExtra("duration", call.getDouble("duration", 0.0));
+        intent.putExtra("queue", call.getString("queue", "[]"));
+        intent.putExtra("queueIndex", call.getInt("queueIndex", 0));
         startService(intent);
         call.resolve();
     }
