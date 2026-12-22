@@ -646,6 +646,7 @@ export default function App() {
   const handlersRef = useRef({});
   const isPlayingRef = useRef(false);
   const playbackModeRef = useRef(playbackMode);
+  const nativeBackgroundRef = useRef(false);
   const currentTrackRef = useRef(null);
   const repeatOneRef = useRef(false);
   const shuffleEnabledRef = useRef(false);
@@ -722,13 +723,44 @@ export default function App() {
   };
 
   const startBackgroundService = async (track = currentTrackRef.current) => {
-    if (!track) return;
+    const audio = audioRef.current;
+    if (!track || !audio?.currentSrc || nativeBackgroundRef.current) return;
     try {
       await YumiMediaSession.requestNotificationsPermission();
-      await YumiMediaSession.startMediaSession({ title: track.name || 'Yumi Music', artist: track.artist || 'Yumi Music', artwork: track.thumbnail || '', isPlaying: true, position: 0, duration: 0 });
-    } catch (error) { console.warn('Yumi media session unavailable:', error); }
+      await YumiMediaSession.startMediaSession({
+        title: track.name || 'Yumi Music',
+        artist: track.artist || 'Yumi Music',
+        artwork: track.thumbnail || '',
+        streamUrl: audio.currentSrc,
+        isPlaying: true,
+        position: audio.currentTime || 0,
+        duration: audio.duration || 0
+      });
+      nativeBackgroundRef.current = true;
+      audio.pause();
+    } catch (error) { console.warn('Yumi native background playback unavailable:', error); }
   };
-  const stopBackgroundService = async () => { try { await YumiMediaSession.stopMediaSession(); } catch (_) {} };
+  const stopBackgroundService = async () => {
+    try { await YumiMediaSession.stopMediaSession(); } catch (_) {}
+    nativeBackgroundRef.current = false;
+  };
+  const restoreWebPlayback = async () => {
+    if (!nativeBackgroundRef.current) return;
+    try {
+      const info = await YumiMediaSession.getPlaybackInfo();
+      const audio = audioRef.current;
+      await YumiMediaSession.stopMediaSession();
+      nativeBackgroundRef.current = false;
+      if (audio && Number.isFinite(info?.position)) audio.currentTime = info.position;
+      if (info?.isPlaying && audio) {
+        await audio.play();
+        setIsPlaying(true);
+      }
+    } catch (error) {
+      console.warn('Could not restore foreground playback:', error);
+      nativeBackgroundRef.current = false;
+    }
+  };
 
   useEffect(() => {
     SplashScreen.hide().catch(() => {});
@@ -744,6 +776,8 @@ export default function App() {
         if (!isActive && isPlayingRef.current) {
           if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
           else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
+        } else if (isActive && nativeBackgroundRef.current) {
+          restoreWebPlayback();
         }
       });
     } catch (_) {}
@@ -751,6 +785,8 @@ export default function App() {
       if (document.hidden && isPlayingRef.current) {
         if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
         else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
+      } else if (!document.hidden && nativeBackgroundRef.current) {
+        restoreWebPlayback();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -788,8 +824,7 @@ export default function App() {
     if ('mediaSession' in navigator) {
       try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; } catch (_) {}
     }
-    if (currentTrack && playbackMode === 'audio') YumiMediaSession.updatePlaybackState({ isPlaying, position: audioRef.current?.currentTime || 0, duration }).catch(() => {});
-    else if (playbackMode === 'youtube') YumiMediaSession.stopMediaSession().catch(() => {});
+    if (playbackMode === 'youtube') YumiMediaSession.stopMediaSession().catch(() => {});
   }, [isPlaying, currentTrack, duration, playbackMode]);
 
   useEffect(() => {
@@ -887,7 +922,6 @@ export default function App() {
     setProgress(0);
     setDuration(0);
     setHistory(prev => [track, ...prev.filter(t => t.id !== track.id)].slice(0, 40));
-    startBackgroundService(track);
     clearInterval(ytIntervalRef.current);
     if (ytPlayerRef.current?.stopVideo) { try { ytPlayerRef.current.stopVideo(); } catch (_) {} }
     const g = ensureAudioGraph();
