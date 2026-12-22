@@ -779,8 +779,8 @@ export default function App() {
     if ('mediaSession' in navigator) {
       try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; } catch (_) {}
     }
-    if (currentTrack) YumiMediaSession.updatePlaybackState({ isPlaying, position: playbackMode === 'audio' ? (audioRef.current?.currentTime || progress) : progress, duration }).catch(() => {});
-  }, [isPlaying, currentTrack, progress, duration, playbackMode]);
+    if (currentTrack) YumiMediaSession.updatePlaybackState({ isPlaying, position: playbackMode === 'audio' ? (audioRef.current?.currentTime || 0) : 0, duration }).catch(() => {});
+  }, [isPlaying, currentTrack, duration, playbackMode]);
 
   useEffect(() => {
     const g = audioGraphRef.current;
