@@ -4,8 +4,10 @@ import {
   SkipForward, SkipBack, Volume2, FolderOpen, ChevronDown, X, Palette, Disc, Repeat1, Shuffle, Menu, Info, Globe, Moon, RotateCcw
 } from 'lucide-react';
 import { App as CapApp } from '@capacitor/app';
+import { registerPlugin } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
-import { ForegroundService } from '@capawesome-team/capacitor-android-foreground-service';
+
+const YumiMediaSession = registerPlugin('YumiMediaSession');
 
 const SECRET_YT_API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY || 'AIzaSyBj0esmpxCgRnK6xQmpmQtjg09Odmt1Qbo';
 
@@ -717,22 +719,13 @@ export default function App() {
     return audioGraphRef.current;
   };
 
-  const startBackgroundService = async (trackTitle) => {
+  const startBackgroundService = async (track = currentTrackRef.current) => {
+    if (!track) return;
     try {
-      await ForegroundService.startForegroundService({
-        id: 101,
-        title: trackTitle || 'Yumi Music',
-        body: tr('يعمل في الخلفية', 'Playing in background', 'Lecture en arrière-plan'),
-        smallIcon: 'ic_launcher',
-        buttons: [
-          { id: 1, title: tr('السابق', 'Previous', 'Précédent') },
-          { id: 2, title: tr('إيقاف/تشغيل', 'Play/Pause', 'Lecture/Pause') },
-          { id: 3, title: tr('التالي', 'Next', 'Suivant') }
-        ]
-      });
-    } catch (_) {}
+      await YumiMediaSession.startMediaSession({ title: track.name || 'Yumi Music', artist: track.artist || 'Yumi Music', artwork: track.thumbnail || '', isPlaying: true, position: 0, duration: 0 });
+    } catch (error) { console.warn('Yumi media session unavailable:', error); }
   };
-  const stopBackgroundService = async () => { try { await ForegroundService.stopForegroundService(); } catch (_) {} };
+  const stopBackgroundService = async () => { try { await YumiMediaSession.stopMediaSession(); } catch (_) {} };
 
   useEffect(() => {
     SplashScreen.hide().catch(() => {});
@@ -745,14 +738,22 @@ export default function App() {
     let listener = null;
     try {
       listener = CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (!isActive && isPlayingRef.current) startBackgroundService(currentTrackRef.current?.name);
+        if (!isActive && isPlayingRef.current) startBackgroundService(currentTrackRef.current);
       });
     } catch (_) {}
     const handleVisibility = () => {
-      if (document.hidden && isPlayingRef.current) startBackgroundService(currentTrackRef.current?.name);
+      if (document.hidden && isPlayingRef.current) startBackgroundService(currentTrackRef.current);
     };
     document.addEventListener('visibilitychange', handleVisibility);
+    let mediaActionListener;
+    YumiMediaSession.addListener('mediaAction', ({ action }) => {
+      if (action === 'play') handlersRef.current.resumePlayback?.();
+      else if (action === 'pause') handlersRef.current.pausePlayback?.();
+      else if (action === 'next') handlersRef.current.playNext?.();
+      else if (action === 'previous') handlersRef.current.playPrev?.();
+    }).then(listener => { mediaActionListener = listener; }).catch(() => {});
     return () => {
+      mediaActionListener?.remove?.();
       try { listener?.then?.(l => l.remove()).catch?.(() => {}); } catch (_) {}
       document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(ytIntervalRef.current);
@@ -778,7 +779,8 @@ export default function App() {
     if ('mediaSession' in navigator) {
       try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; } catch (_) {}
     }
-  }, [isPlaying]);
+    if (currentTrack) YumiMediaSession.updatePlaybackState({ isPlaying, position: playbackMode === 'audio' ? (audioRef.current?.currentTime || progress) : progress, duration }).catch(() => {});
+  }, [isPlaying, currentTrack, progress, duration, playbackMode]);
 
   useEffect(() => {
     const g = audioGraphRef.current;
@@ -875,7 +877,7 @@ export default function App() {
     setProgress(0);
     setDuration(0);
     setHistory(prev => [track, ...prev.filter(t => t.id !== track.id)].slice(0, 40));
-    startBackgroundService(track.name);
+    startBackgroundService(track);
     clearInterval(ytIntervalRef.current);
     if (ytPlayerRef.current?.stopVideo) { try { ytPlayerRef.current.stopVideo(); } catch (_) {} }
     const g = ensureAudioGraph();
