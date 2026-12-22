@@ -1,11 +1,12 @@
-<!-- أضف هذه الصلاحيات داخل وسم <manifest> في ملف android/app/src/main/AndroidManifest.xml -->
-<uses-permission android:name="android.permission.INTERNET" />\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<!-- Add these permissions inside the <manifest> element in android/app/src/main/AndroidManifest.xml -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-<!-- أضف هذه الخدمة داخل وسم <application> -->
+<!-- Add this service inside the <application> element -->
 <service
-    android:name="io.capawesome.capacitorjs.plugins.foregroundservice.AndroidForegroundService"
-    android:foregroundServiceType="mediaPlayback"
-    android:exported="false" />
+    android:name="com.yumi.musicplayer.YumiMediaSessionService"
+    android:exported="false"
+    android:foregroundServiceType="mediaPlayback" />
