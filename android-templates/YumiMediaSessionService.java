@@ -210,7 +210,7 @@ public class YumiMediaSessionService extends Service {
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_TRANSPORT).setShowWhen(false).setContentIntent(contentIntent);
         if (Build.VERSION.SDK_INT < 26) builder.setPriority(Notification.PRIORITY_MAX);
-            .addAction(action(android.R.drawable.ic_media_previous, "السابق", "previous"))
+        builder.addAction(action(android.R.drawable.ic_media_previous, "السابق", "previous"))
             .addAction(action(isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, isPlaying ? "إيقاف" : "تشغيل", isPlaying ? "pause" : "play"))
             .addAction(action(android.R.drawable.ic_media_next, "التالي", "next"));
         builder.setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
