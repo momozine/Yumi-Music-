@@ -922,10 +922,11 @@ export default function App() {
     audioRef.current?.pause();
     keepAliveAudioRef.current?.pause();
     clearInterval(ytIntervalRef.current);
+    let mountAttempts = 0;
     const initPlayer = () => {
       const mount = document.getElementById('yt-visible-player');
       if (!mount) {
-        setTimeout(initPlayer, 100);
+        if (mountAttempts++ < 30) setTimeout(initPlayer, 100);
         return;
       }
       if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
@@ -1435,7 +1436,7 @@ export default function App() {
 
           <div className="relative z-10 min-h-0 flex-1 px-1">
             {playbackMode === 'youtube'
-              ? <div className="mx-auto w-full max-w-xl aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl"><div id="yt-visible-player" className="h-full w-full" /></div>
+              ? <div className="mx-auto w-full max-w-xl aspect-video min-h-[200px] overflow-hidden rounded-2xl bg-black shadow-2xl"><div id="yt-visible-player" className="h-full w-full" /></div>
               : <RadialVisualizer {...vizProps} className="h-full w-full" />}
           </div>
 
