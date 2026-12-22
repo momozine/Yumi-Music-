@@ -14,6 +14,7 @@ import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import java.io.InputStream;
 import java.net.URL;
@@ -29,6 +30,7 @@ public class YumiMediaSessionService extends Service {
     private static final String BROADCAST_ACTION = "com.yumi.musicplayer.MEDIA_ACTION";
 
     private MediaSession mediaSession;
+    private PowerManager.WakeLock playbackWakeLock;
     private String title = "Yumi Music";
     private String artist = "Yumi Music";
     private String artworkUrl = "";
@@ -50,6 +52,8 @@ public class YumiMediaSessionService extends Service {
             @Override public void onStop() { sendAction("pause"); }
         });
         mediaSession.setActive(true);
+        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
+        if (powerManager != null) playbackWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "YumiMusic:Playback");
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -62,6 +66,7 @@ public class YumiMediaSessionService extends Service {
         }
         if (ACTION_STOP.equals(action)) {
             stopForeground(true);
+            if (playbackWakeLock != null && playbackWakeLock.isHeld()) playbackWakeLock.release();
             if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
             stopSelf();
             return START_NOT_STICKY;
@@ -106,6 +111,10 @@ public class YumiMediaSessionService extends Service {
                 position, isPlaying ? 1.0f : 0.0f)
             .build();
         mediaSession.setPlaybackState(state);
+        if (playbackWakeLock != null) {
+            if (isPlaying && !playbackWakeLock.isHeld()) playbackWakeLock.acquire();
+            else if (!isPlaying && playbackWakeLock.isHeld()) playbackWakeLock.release();
+        }
     }
 
     private Notification buildNotification() {
@@ -174,6 +183,7 @@ public class YumiMediaSessionService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (playbackWakeLock != null && playbackWakeLock.isHeld()) playbackWakeLock.release();
         if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
         artworkExecutor.shutdownNow();
         super.onDestroy();
