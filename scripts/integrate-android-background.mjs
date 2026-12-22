@@ -14,11 +14,6 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-function ensureOnce(source, fragment, marker) {
-  if (source.includes(marker)) return source;
-  return fragment + source;
-}
-
 if (!fs.existsSync(templatesDir)) {
   throw new Error('android-templates folder was not found. Run this command from the Yumi Music project.');
 }
@@ -36,10 +31,7 @@ fs.mkdirSync(javaDir, { recursive: true });
 for (const file of ['YumiMediaSessionPlugin.java', 'YumiMediaSessionService.java']) {
   fs.copyFileSync(path.join(templatesDir, file), path.join(javaDir, file));
 }
-fs.copyFileSync(
-  path.join(templatesDir, 'MainActivity-background.java'),
-  path.join(javaDir, 'MainActivity.java')
-);
+fs.copyFileSync(path.join(templatesDir, 'MainActivity-background.java'), path.join(javaDir, 'MainActivity.java'));
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 const permissions = [
@@ -51,16 +43,16 @@ const permissions = [
 ];
 for (const permission of permissions) {
   if (!manifest.includes('android:name="' + permission + '"')) {
-    manifest = manifest.replace(/<application\\b/, '    <uses-permission android:name="' + permission + '" />\\n    <application');
+    manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="' + permission + '" />\n    <application');
   }
 }
 
 if (!manifest.includes('com.yumi.musicplayer.YumiMediaSessionService')) {
-  const service = '        <service\\n' +
-    '            android:name="com.yumi.musicplayer.YumiMediaSessionService"\\n' +
-    '            android:exported="false"\\n' +
-    '            android:foregroundServiceType="mediaPlayback" />\\n    ';
-  manifest = manifest.replace(/<\\/application>/, service + '</application>');
+  const service = '        <service\n' +
+    '            android:name="com.yumi.musicplayer.YumiMediaSessionService"\n' +
+    '            android:exported="false"\n' +
+    '            android:foregroundServiceType="mediaPlayback" />\n    ';
+  manifest = manifest.replace(/<\/application>/, service + '</application>');
 }
 
 fs.writeFileSync(manifestPath, manifest);
