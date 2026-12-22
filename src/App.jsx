@@ -647,6 +647,8 @@ export default function App() {
   const isPlayingRef = useRef(false);
   const playbackModeRef = useRef(playbackMode);
   const nativeBackgroundRef = useRef(false);
+  const nativeHandoffRef = useRef(false);
+  const nativeRestoreRef = useRef(false);
   const currentTrackRef = useRef(null);
   const repeatOneRef = useRef(false);
   const shuffleEnabledRef = useRef(false);
@@ -724,7 +726,10 @@ export default function App() {
 
   const startBackgroundService = async (track = currentTrackRef.current) => {
     const audio = audioRef.current;
-    if (!track || !audio?.currentSrc || nativeBackgroundRef.current) return;
+    // appStateChange and visibilitychange can fire together; only allow one
+    // native handoff so two START commands cannot replace each other's MediaPlayer.
+    if (!track || !audio?.currentSrc || nativeBackgroundRef.current || nativeHandoffRef.current) return;
+    nativeHandoffRef.current = true;
     // Android MediaPlayer cannot open WebView blob: URLs used by locally selected files.
     // Keep WebView playback alive for those sources instead of switching to a player that cannot read them.
     if (!/^https?:\\/\\//i.test(audio.currentSrc)) {
@@ -763,6 +768,7 @@ export default function App() {
     } finally {
       if (readyTimer) clearTimeout(readyTimer);
       readyListener?.remove?.();
+      nativeHandoffRef.current = false;
     }
   };
   const stopBackgroundService = async () => {
@@ -770,7 +776,8 @@ export default function App() {
     nativeBackgroundRef.current = false;
   };
   const restoreWebPlayback = async () => {
-    if (!nativeBackgroundRef.current) return;
+    if (!nativeBackgroundRef.current || nativeRestoreRef.current) return;
+    nativeRestoreRef.current = true;
     try {
       const info = await YumiMediaSession.getPlaybackInfo();
       const audio = audioRef.current;
@@ -807,6 +814,8 @@ export default function App() {
     } catch (error) {
       console.warn('Could not restore foreground playback:', error);
       // Do not clear the native flag or stop its service on a transient resume error.
+    } finally {
+      nativeRestoreRef.current = false;
     }
   };
 
