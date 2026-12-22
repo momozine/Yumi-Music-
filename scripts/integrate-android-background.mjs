@@ -58,7 +58,7 @@ const appGradlePath = path.join(androidDir, 'app/build.gradle');
 if (fs.existsSync(appGradlePath)) {
   let gradle = fs.readFileSync(appGradlePath, 'utf8');
   if (!gradle.includes('androidx.media3:media3-exoplayer')) {
-    gradle += '\n\ndependencies {\n    implementation "androidx.media3:media3-exoplayer:1.11.1"\n}\n';
+    gradle += '\n\ndependencies {\n    implementation "androidx.media3:media3-exoplayer:1.3.1"\n}\n';
     fs.writeFileSync(appGradlePath, gradle);
   }
 }
