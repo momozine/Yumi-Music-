@@ -1,40 +1,31 @@
 # Yumi Music Player (v1.6.0)
 
-## بناء نسخة Android مع التشغيل في الخلفية وشاشة القفل
+## إعداد Android مع التشغيل في الخلفية وشاشة القفل
 
-1. تثبيت الحزم وبناء ملفات التطبيق:
-   ```bash
-   npm install
-   npm run build
-   npx cap add android
-   npm run assets:generate
-   ```
+بعد تنزيل المشروع وتثبيت Node.js، نفّذ الأوامر التالية من مجلد المشروع:
 
-2. انسخ ملفات Java التالية إلى:
-   `android/app/src/main/java/com/yumi/musicplayer/`
-   - `android-templates/MainActivity-background.java` إلى `MainActivity.java`
-   - `android-templates/YumiMediaSessionPlugin.java`
-   - `android-templates/YumiMediaSessionService.java`
+```bash
+npm install
+npm run build
+npm run android:integrate
+npx cap sync android
+npx cap open android
+```
 
-3. افتح `android/app/src/main/AndroidManifest.xml`:
-   - أضف الصلاحيات الموجودة في `android-templates/AndroidManifest-permissions.xml` داخل `<manifest>`.
-   - أضف تعريف الخدمة الموجود في الملف نفسه داخل `<application>`.
+الأمر `npm run android:integrate` ينشئ مجلد Android تلقائياً إذا لم يكن موجوداً، ثم يدمج ملفات Java الخاصة بـ Yumi MediaSession ويضيف صلاحيات الإشعارات وخدمة تشغيل الوسائط إلى AndroidManifest.xml. ويمكن إعادة تشغيله بأمان لتحديث ملفات الدمج.
 
-4. نفّذ المزامنة وافتح Android Studio:
-   ```bash
-   npx cap sync android
-   npx cap open android
-   ```
-   ثم ابنِ APK جديداً وثبّته على الهاتف.
+بعد فتح Android Studio، ابنِ APK جديداً وثبّته على الهاتف.
 
-## ما الذي يقدمه دعم شاشة القفل؟
-- جلسة وسائط Android أصلية وبيانات اسم الأغنية والفنان.
+## دعم شاشة القفل
+
+- جلسة وسائط Android أصلية تعرض اسم الأغنية والفنان.
 - إشعار تشغيل وسائط بأزرار السابق والتشغيل/الإيقاف والتالي.
 - تمرير أوامر شاشة القفل إلى مشغل Yumi داخل التطبيق.
 - صورة الغلاف تُحمّل من رابط صورة الأغنية عند توفره.
 
-## ملاحظات مهمة
-- التشغيل في الخلفية مخصص لمصادر الصوت المباشرة (audio) والملفات المحلية. عند الانتقال للخلفية، يتوقف مسار YouTube الاحتياطي لأنه غير مضمون على شاشة القفل.
+## ملاحظات
+
+- التشغيل في الخلفية مخصص لمصادر الصوت المباشرة (audio) والملفات المحلية. مسار YouTube الاحتياطي يتوقف عند انتقال التطبيق للخلفية لأنه غير مضمون على شاشة القفل.
 - اسمح بإشعارات Yumi Music من إعدادات الهاتف؛ أندرويد 13 وما بعده قد يتطلب إذن الإشعارات.
-- إذا أوقف الهاتف التطبيق بسبب إدارة البطارية، اسمح له بالعمل في الخلفية وأوقف تحسين البطارية له.
-- إغلاق التطبيق قسرياً أو اختيار Force stop قد يوقف التشغيل، ولا يمكن ضمان استعادته في هذه الحالة.
+- قد توقف بعض الهواتف التطبيق بسبب إدارة البطارية؛ اسمح له بالعمل في الخلفية عند الحاجة.
+- الإيقاف القسري للتطبيق (Force stop) قد يوقف التشغيل ولا يمكن ضمان استعادته تلقائياً.
