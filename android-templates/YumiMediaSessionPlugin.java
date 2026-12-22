@@ -1,0 +1,83 @@
+package com.yumi.musicplayer;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "YumiMediaSession")
+public class YumiMediaSessionPlugin extends Plugin {
+    private BroadcastReceiver mediaReceiver;
+
+    @Override
+    public void load() {
+        super.load();
+        mediaReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                JSObject data = new JSObject();
+                data.put("action", intent.getStringExtra("action"));
+                notifyListeners("mediaAction", data);
+            }
+        };
+        IntentFilter filter = new IntentFilter("com.yumi.musicplayer.MEDIA_ACTION");
+        if (Build.VERSION.SDK_INT >= 33) {
+            getContext().registerReceiver(mediaReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            getContext().registerReceiver(mediaReceiver, filter);
+        }
+    }
+
+    @PluginMethod
+    public void startMediaSession(PluginCall call) {
+        Intent intent = new Intent(getContext(), YumiMediaSessionService.class);
+        intent.setAction(YumiMediaSessionService.ACTION_START);
+        intent.putExtra("title", call.getString("title", "Yumi Music"));
+        intent.putExtra("artist", call.getString("artist", "Yumi Music"));
+        intent.putExtra("artwork", call.getString("artwork", ""));
+        intent.putExtra("isPlaying", call.getBoolean("isPlaying", true));
+        intent.putExtra("position", call.getDouble("position", 0.0));
+        intent.putExtra("duration", call.getDouble("duration", 0.0));
+        startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void updatePlaybackState(PluginCall call) {
+        Intent intent = new Intent(getContext(), YumiMediaSessionService.class);
+        intent.setAction(YumiMediaSessionService.ACTION_UPDATE);
+        intent.putExtra("isPlaying", call.getBoolean("isPlaying", false));
+        intent.putExtra("position", call.getDouble("position", 0.0));
+        intent.putExtra("duration", call.getDouble("duration", 0.0));
+        startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopMediaSession(PluginCall call) {
+        Intent intent = new Intent(getContext(), YumiMediaSessionService.class);
+        intent.setAction(YumiMediaSessionService.ACTION_STOP);
+        startService(intent);
+        call.resolve();
+    }
+
+    private void startService(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+        else getContext().startService(intent);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (mediaReceiver != null) {
+            try { getContext().unregisterReceiver(mediaReceiver); } catch (Exception ignored) {}
+            mediaReceiver = null;
+        }
+        super.handleOnDestroy();
+    }
+}
