@@ -22,6 +22,9 @@ import android.os.Looper;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -51,6 +54,15 @@ public class YumiMediaSessionService extends Service {
     private Bitmap artworkBitmap;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private int artworkRequestId = 0;
+    private final ArrayList<QueueTrack> playbackQueue = new ArrayList<>();
+    private int queueIndex = 0;
+
+    private static class QueueTrack {
+        final String title, artist, artwork, streamUrl;
+        QueueTrack(String title, String artist, String artwork, String streamUrl) {
+            this.title = title; this.artist = artist; this.artwork = artwork; this.streamUrl = streamUrl;
+        }
+    }
 
     public static long getCurrentPositionMs() {
         try { return instance != null && instance.player != null ? instance.player.getCurrentPosition() : 0L; }
@@ -74,8 +86,8 @@ public class YumiMediaSessionService extends Service {
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { startPlayer(); }
             @Override public void onPause() { pausePlayer(); }
-            @Override public void onSkipToNext() { sendAction("next"); }
-            @Override public void onSkipToPrevious() { sendAction("previous"); }
+            @Override public void onSkipToNext() { playQueueStep(1); }
+            @Override public void onSkipToPrevious() { playQueueStep(-1); }
             @Override public void onStop() { pausePlayer(); }
         });
         mediaSession.setActive(true);
@@ -90,7 +102,8 @@ public class YumiMediaSessionService extends Service {
             String command = action.substring("com.yumi.musicplayer.NOTIFY_".length()).toLowerCase();
             if ("play".equals(command)) startPlayer();
             else if ("pause".equals(command)) pausePlayer();
-            else sendAction(command);
+            else if ("next".equals(command)) playQueueStep(1);
+            else if ("previous".equals(command)) playQueueStep(-1);
             return START_NOT_STICKY;
         }
         if ("com.yumi.musicplayer.PLAY".equals(action)) { startPlayer(); return START_NOT_STICKY; }
@@ -112,6 +125,7 @@ public class YumiMediaSessionService extends Service {
             streamUrl = intent.getStringExtra("streamUrl");
             startPosition = (long) (intent.getDoubleExtra("position", 0) * 1000);
             durationMs = (long) (intent.getDoubleExtra("duration", 0) * 1000);
+            readQueue(intent.getStringExtra("queue"), intent.getIntExtra("queueIndex", 0));
             isPlaying = true;
             artworkBitmap = null;
             updateMetadata();
@@ -145,7 +159,8 @@ public class YumiMediaSessionService extends Service {
                         sendAction("prepared");
                         updatePlaybackState(); updateNotification();
                     } else if (state == Player.STATE_ENDED) {
-                        isPlaying = false; updatePlaybackState(); sendAction("ended");
+                        if (playbackQueue.size() > 1) playQueueStep(1);
+                        else { isPlaying = false; updatePlaybackState(); updateNotification(); sendAction("ended"); }
                     }
                 }
                 @Override public void onIsPlayingChanged(boolean playing) {
@@ -159,6 +174,35 @@ public class YumiMediaSessionService extends Service {
             player.prepare();
             player.play();
         } catch (Exception e) { sendAction("error"); stopPlayer(); }
+    }
+
+    private void readQueue(String rawQueue, int selectedIndex) {
+        playbackQueue.clear();
+        if (rawQueue != null && !rawQueue.trim().isEmpty()) {
+            try {
+                JSONArray items = new JSONArray(rawQueue);
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item == null) continue;
+                    String url = item.optString("streamUrl", "");
+                    if (url.isEmpty()) continue;
+                    playbackQueue.add(new QueueTrack(item.optString("title", "Yumi Music"), item.optString("artist", "Yumi Music"), item.optString("artwork", ""), url));
+                }
+            } catch (Exception error) { playbackQueue.clear(); }
+        }
+        queueIndex = playbackQueue.isEmpty() ? 0 : Math.max(0, Math.min(selectedIndex, playbackQueue.size() - 1));
+    }
+
+    private void playQueueStep(int direction) {
+        if (playbackQueue.size() < 2) { sendAction(direction > 0 ? "nextUnavailable" : "previousUnavailable"); return; }
+        queueIndex = (queueIndex + direction + playbackQueue.size()) % playbackQueue.size();
+        QueueTrack item = playbackQueue.get(queueIndex);
+        title = item.title; artist = item.artist; artworkUrl = item.artwork; streamUrl = item.streamUrl;
+        startPosition = 0; durationMs = 0; artworkBitmap = null; isPlaying = true;
+        updateMetadata(); updatePlaybackState(); updateNotification();
+        loadArtwork(artworkUrl);
+        sendAction("trackChanged");
+        preparePlayer();
     }
 
     private void startPlayer() {
@@ -261,7 +305,14 @@ public class YumiMediaSessionService extends Service {
     }
     private int pendingFlags() { return PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0); }
     private void sendAction(String action) {
-        Intent i = new Intent(BROADCAST_ACTION); i.setPackage(getPackageName()); i.putExtra("action", action); sendBroadcast(i);
+        Intent i = new Intent(BROADCAST_ACTION);
+        i.setPackage(getPackageName());
+        i.putExtra("action", action);
+        i.putExtra("title", title == null ? "Yumi Music" : title);
+        i.putExtra("artist", artist == null ? "Yumi Music" : artist);
+        i.putExtra("streamUrl", streamUrl == null ? "" : streamUrl);
+        i.putExtra("queueIndex", queueIndex);
+        sendBroadcast(i);
     }
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
