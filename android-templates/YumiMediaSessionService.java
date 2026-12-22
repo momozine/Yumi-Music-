@@ -28,7 +28,7 @@ public class YumiMediaSessionService extends Service {
     public static final String ACTION_START = "com.yumi.musicplayer.START_MEDIA";
     public static final String ACTION_UPDATE = "com.yumi.musicplayer.UPDATE_MEDIA";
     public static final String ACTION_STOP = "com.yumi.musicplayer.STOP_MEDIA";
-    private static final String CHANNEL_ID = "yumi_music_playback";
+    private static final String CHANNEL_ID = "yumi_music_playback_v2";
     private static final int NOTIFICATION_ID = 4102;
     private static final String BROADCAST_ACTION = "com.yumi.musicplayer.MEDIA_ACTION";
     private static YumiMediaSessionService instance;
@@ -208,7 +208,8 @@ public class YumiMediaSessionService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title).setContentText(artist)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_TRANSPORT).setShowWhen(false).setContentIntent(contentIntent)
+            .setCategory(Notification.CATEGORY_TRANSPORT).setShowWhen(false).setContentIntent(contentIntent);
+        if (Build.VERSION.SDK_INT < 26) builder.setPriority(Notification.PRIORITY_MAX);
             .addAction(action(android.R.drawable.ic_media_previous, "السابق", "previous"))
             .addAction(action(isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, isPlaying ? "إيقاف" : "تشغيل", isPlaying ? "pause" : "play"))
             .addAction(action(android.R.drawable.ic_media_next, "التالي", "next"));
@@ -235,9 +236,12 @@ public class YumiMediaSessionService extends Service {
     }
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Yumi Music playback", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Yumi Music playback", NotificationManager.IMPORTANCE_DEFAULT);
             channel.setDescription("Music playback controls and lock-screen media information");
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            channel.setShowBadge(false);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
