@@ -72,6 +72,23 @@ public class YumiMediaSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void controlPlayback(PluginCall call) {
+        String command = call.getString("action", "");
+        Intent intent = new Intent(getContext(), YumiMediaSessionService.class);
+        if ("play".equals(command)) intent.setAction("com.yumi.musicplayer.PLAY");
+        else if ("pause".equals(command)) intent.setAction("com.yumi.musicplayer.PAUSE");
+        else if ("seek".equals(command)) {
+            intent.setAction("com.yumi.musicplayer.SEEK");
+            intent.putExtra("positionMs", (long) (call.getDouble("position", 0.0) * 1000));
+        } else {
+            call.reject("Unsupported playback command");
+            return;
+        }
+        startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void getPlaybackInfo(PluginCall call) {
         JSObject result = new JSObject();
         result.put("position", YumiMediaSessionService.getCurrentPositionMs() / 1000.0);
