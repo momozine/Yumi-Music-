@@ -93,6 +93,7 @@ public class YumiMediaSessionPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("position", YumiMediaSessionService.getCurrentPositionMs() / 1000.0);
         result.put("isPlaying", YumiMediaSessionService.isNativePlaying());
+        result.put("duration", YumiMediaSessionService.getCurrentDurationMs() / 1000.0);
         call.resolve(result);
     }
 
