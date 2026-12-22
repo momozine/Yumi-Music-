@@ -661,6 +661,34 @@ export default function App() {
   useEffect(() => { localStorage.setItem('yumi-favorites', JSON.stringify(favorites.filter(t => !t.isLocal))); }, [favorites]);
   useEffect(() => { localStorage.setItem('yumi-history', JSON.stringify(history.filter(t => !t.isLocal))); }, [history]);
 
+  useEffect(() => {
+    let listener;
+    let cancelled = false;
+    YumiMediaSession.addListener('mediaAction', ({ action, title, artist, streamUrl }) => {
+      if (action !== 'trackChanged' || !streamUrl) return;
+      const changedTrack = {
+        id: streamUrl,
+        name: title || 'Yumi Music',
+        artist: artist || 'Yumi Music',
+        nativeUri: streamUrl,
+        isLocal: true
+      };
+      setCurrentTrack(changedTrack);
+      setHistory(prev => [changedTrack, ...prev.filter(item => item.id !== changedTrack.id)].slice(0, 40));
+      setPlaybackMode('audio');
+      setProgress(0);
+      setDuration(0);
+      setIsPlaying(true);
+    }).then(handle => {
+      if (cancelled) handle.remove();
+      else listener = handle;
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      listener?.remove?.();
+    };
+  }, []);
+
   const themeName = (id) => ({
     midnight: tr('ليلي عميق', 'Deep night', 'Nuit profonde'),
     emerald: tr('زمردي هادئ', 'Calm emerald', 'Émeraude calme'),
@@ -744,14 +772,28 @@ export default function App() {
         if (action === 'error') rejectNativeReady(new Error('Android MediaPlayer could not prepare this stream.'));
       });
       readyTimer = setTimeout(() => rejectNativeReady(new Error('Timed out waiting for Android audio player.')), 10000);
+      const nativeSourceTracks = (localTracks.some(item => item.nativeUri) ? localTracks : [track])
+        .filter(item => item.nativeUri)
+        .map(item => ({
+          title: item.name || 'Yumi Music',
+          artist: item.artist || 'Yumi Music',
+          artwork: item.thumbnail || '',
+          streamUrl: item.nativeUri
+        }));
+      if (!nativeSourceTracks.some(item => item.streamUrl === source)) {
+        nativeSourceTracks.push({ title: track.name || 'Yumi Music', artist: track.artist || 'Yumi Music', artwork: track.thumbnail || '', streamUrl: source });
+      }
+      const nativeQueueIndex = Math.max(0, nativeSourceTracks.findIndex(item => item.streamUrl === source));
       await YumiMediaSession.startMediaSession({
         title: track.name || 'Yumi Music',
         artist: track.artist || 'Yumi Music',
         artwork: track.thumbnail || '',
         streamUrl: source,
+        queue: JSON.stringify(nativeSourceTracks),
+        queueIndex: nativeQueueIndex,
         isPlaying: true,
-        position: audio.currentTime || 0,
-        duration: audio.duration || 0
+        position: track.nativeUri ? 0 : (audio.currentTime || 0),
+        duration: track.nativeUri ? 0 : (audio.duration || 0)
       });
       await nativeReady;
       nativeBackgroundRef.current = true;
