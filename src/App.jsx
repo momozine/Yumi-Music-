@@ -726,13 +726,13 @@ export default function App() {
 
   const startBackgroundService = async (track = currentTrackRef.current) => {
     const audio = audioRef.current;
-    // appStateChange and visibilitychange can fire together; only allow one
-    // native handoff so two START commands cannot replace each other's MediaPlayer.
-    if (!track || !audio?.currentSrc || nativeBackgroundRef.current || nativeHandoffRef.current) return;
+    // Start Android's foreground media service while the app is still visible.
+    // This avoids trying to create the service only after Android backgrounds the WebView.
+    const source = audio?.currentSrc || audio?.src || '';
+    if (!track || !source || nativeBackgroundRef.current || nativeHandoffRef.current) return;
     nativeHandoffRef.current = true;
     // Android MediaPlayer cannot open WebView blob: URLs used by locally selected files.
-    // Keep WebView playback alive for those sources instead of switching to a player that cannot read them.
-    if (!(audio.currentSrc.startsWith('http://') || audio.currentSrc.startsWith('https://'))) {
+    if (!(source.startsWith('http://') || source.startsWith('https://'))) {
       // Do not leave the handoff lock set when the source cannot be opened by MediaPlayer.
       nativeHandoffRef.current = false;
       console.warn('Yumi background handoff skipped: source is not a native HTTP(S) stream.');
@@ -756,7 +756,7 @@ export default function App() {
         title: track.name || 'Yumi Music',
         artist: track.artist || 'Yumi Music',
         artwork: track.thumbnail || '',
-        streamUrl: audio.currentSrc,
+        streamUrl: source,
         isPlaying: true,
         position: audio.currentTime || 0,
         duration: audio.duration || 0
@@ -835,8 +835,6 @@ export default function App() {
         if (!isActive && isPlayingRef.current) {
           if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
           else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
-        } else if (isActive && nativeBackgroundRef.current) {
-          restoreWebPlayback();
         }
       });
     } catch (_) {}
@@ -844,8 +842,6 @@ export default function App() {
       if (document.hidden && isPlayingRef.current) {
         if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
         else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
-      } else if (!document.hidden && nativeBackgroundRef.current) {
-        restoreWebPlayback();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -855,8 +851,19 @@ export default function App() {
       else if (action === 'pause') handlersRef.current.pausePlayback?.();
       else if (action === 'next') handlersRef.current.playNext?.();
       else if (action === 'previous') handlersRef.current.playPrev?.();
+      else if (action === 'ended') handlersRef.current.handleTrackEnded?.();
     }).then(listener => { mediaActionListener = listener; }).catch(() => {});
+    const nativeProgressTimer = setInterval(async () => {
+      if (!nativeBackgroundRef.current) return;
+      try {
+        const info = await YumiMediaSession.getPlaybackInfo();
+        if (Number.isFinite(info?.position)) setProgress(info.position);
+        if (Number.isFinite(info?.duration) && info.duration > 0) setDuration(info.duration);
+        if (typeof info?.isPlaying === 'boolean') setIsPlaying(info.isPlaying);
+      } catch (_) {}
+    }, 700);
     return () => {
+      clearInterval(nativeProgressTimer);
       mediaActionListener?.remove?.();
       try { listener?.then?.(l => l.remove()).catch?.(() => {}); } catch (_) {}
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -974,6 +981,7 @@ export default function App() {
   };
 
   const playTrack = async (track, trackList = []) => {
+    if (nativeBackgroundRef.current || nativeHandoffRef.current) await stopBackgroundService();
     if (trackList.length) setQueue(trackList);
     setCurrentTrack(track);
     setIsFullPlayerOpen(true);
@@ -1003,7 +1011,11 @@ export default function App() {
       corsRetryRef.current = false;
       a.crossOrigin = 'anonymous';
       a.src = streamUrl;
-      a.play().catch(() => startYtFallback(track.videoId));
+      a.load();
+      await startBackgroundService(track);
+      if (!nativeBackgroundRef.current) {
+        a.play().catch(() => startYtFallback(track.videoId));
+      }
     } else {
       startYtFallback(track.videoId);
     }
@@ -1027,14 +1039,18 @@ export default function App() {
 
   const pausePlayback = () => {
     setIsPlaying(false);
-    if (playbackMode === 'audio') audioRef.current?.pause();
+    if (playbackMode === 'audio' && nativeBackgroundRef.current) {
+      YumiMediaSession.controlPlayback({ action: 'pause' }).catch(() => {});
+    } else if (playbackMode === 'audio') audioRef.current?.pause();
     else ytPlayerRef.current?.pauseVideo?.();
   };
   const resumePlayback = () => {
     setIsPlaying(true);
     const g = ensureAudioGraph();
     if (g?.ctx.state === 'suspended') g.ctx.resume().catch(() => {});
-    if (playbackMode === 'audio') audioRef.current?.play().catch(() => setIsPlaying(false));
+    if (playbackMode === 'audio' && nativeBackgroundRef.current) {
+      YumiMediaSession.controlPlayback({ action: 'play' }).catch(() => setIsPlaying(false));
+    } else if (playbackMode === 'audio') audioRef.current?.play().catch(() => setIsPlaying(false));
     else {
       keepAliveAudioRef.current?.play().catch(() => {});
       ytPlayerRef.current?.playVideo?.();
@@ -1066,7 +1082,9 @@ export default function App() {
   };
   const handleTrackEnded = () => {
     if (repeatOneRef.current) {
-      if (playbackMode === 'audio' && audioRef.current) {
+      if (playbackMode === 'audio' && nativeBackgroundRef.current) {
+        YumiMediaSession.controlPlayback({ action: 'seek', position: 0 }).then(() => YumiMediaSession.controlPlayback({ action: 'play' })).catch(() => {});
+      } else if (playbackMode === 'audio' && audioRef.current) {
         audioRef.current.currentTime = 0;
         audioRef.current.play().catch(() => {});
       } else if (ytPlayerRef.current?.seekTo) {
@@ -1092,7 +1110,9 @@ export default function App() {
   const handleSeek = (val) => {
     const num = Number(val);
     setProgress(num);
-    if (playbackMode === 'audio' && audioRef.current) audioRef.current.currentTime = num;
+    if (playbackMode === 'audio' && nativeBackgroundRef.current) {
+      YumiMediaSession.controlPlayback({ action: 'seek', position: num }).catch(() => {});
+    } else if (playbackMode === 'audio' && audioRef.current) audioRef.current.currentTime = num;
     else if (ytPlayerRef.current?.seekTo) ytPlayerRef.current.seekTo(num, true);
   };
 
