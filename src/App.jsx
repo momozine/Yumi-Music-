@@ -722,6 +722,7 @@ export default function App() {
   const startBackgroundService = async (track = currentTrackRef.current) => {
     if (!track) return;
     try {
+      await YumiMediaSession.requestNotificationsPermission();
       await YumiMediaSession.startMediaSession({ title: track.name || 'Yumi Music', artist: track.artist || 'Yumi Music', artwork: track.thumbnail || '', isPlaying: true, position: 0, duration: 0 });
     } catch (error) { console.warn('Yumi media session unavailable:', error); }
   };
