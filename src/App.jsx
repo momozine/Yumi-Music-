@@ -733,6 +733,8 @@ export default function App() {
     // Android MediaPlayer cannot open WebView blob: URLs used by locally selected files.
     // Keep WebView playback alive for those sources instead of switching to a player that cannot read them.
     if (!(audio.currentSrc.startsWith('http://') || audio.currentSrc.startsWith('https://'))) {
+      // Do not leave the handoff lock set when the source cannot be opened by MediaPlayer.
+      nativeHandoffRef.current = false;
       console.warn('Yumi background handoff skipped: source is not a native HTTP(S) stream.');
       return;
     }
