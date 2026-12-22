@@ -749,16 +749,35 @@ export default function App() {
     try {
       const info = await YumiMediaSession.getPlaybackInfo();
       const audio = audioRef.current;
+
+      // Never stop the native player until WebView playback has actually resumed.
+      // On Android, appStateChange can fire before the WebView is ready to play.
+      if (audio && info?.isPlaying) {
+        if (Number.isFinite(info.position)) {
+          try { audio.currentTime = info.position; } catch (_) {}
+        }
+        try {
+          await audio.play();
+          setIsPlaying(true);
+          await YumiMediaSession.stopMediaSession();
+          nativeBackgroundRef.current = false;
+          return;
+        } catch (playError) {
+          console.warn('Web playback is not ready; keeping native playback alive:', playError);
+          // Keep the foreground service running; a later resume event can retry.
+          return;
+        }
+      }
+
+      if (audio && Number.isFinite(info?.position)) {
+        try { audio.currentTime = info.position; } catch (_) {}
+      }
       await YumiMediaSession.stopMediaSession();
       nativeBackgroundRef.current = false;
-      if (audio && Number.isFinite(info?.position)) audio.currentTime = info.position;
-      if (info?.isPlaying && audio) {
-        await audio.play();
-        setIsPlaying(true);
-      }
+      setIsPlaying(false);
     } catch (error) {
       console.warn('Could not restore foreground playback:', error);
-      nativeBackgroundRef.current = false;
+      // Do not clear the native flag or stop its service on a transient resume error.
     }
   };
 
