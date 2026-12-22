@@ -56,5 +56,5 @@ if (!manifest.includes('com.yumi.musicplayer.YumiMediaSessionService')) {
 }
 
 fs.writeFileSync(manifestPath, manifest);
-console.log('Yumi Music Android background playback has been integrated.');
+\n// Media3 ExoPlayer is used by the native foreground service (Android 5.0+).\nconst appGradlePath = path.join(androidDir, 'app/build.gradle');\nif (fs.existsSync(appGradlePath)) {\n  let gradle = fs.readFileSync(appGradlePath, 'utf8');\n  if (!gradle.includes('androidx.media3:media3-exoplayer')) {\n    const media3 = \\`\\n\\ndependencies {\\n    implementation "androidx.media3:media3-exoplayer:1.11.1"\\n}\\n\\`;\n    gradle += media3;\n    fs.writeFileSync(appGradlePath, gradle);\n  }\n}\n\nconsole.log('Yumi Music Android Media3 background playback has been integrated.');
 console.log('Next run: npx cap sync android');
