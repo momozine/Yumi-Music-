@@ -920,16 +920,21 @@ export default function App() {
   const startYtFallback = (videoId) => {
     setPlaybackMode('youtube');
     audioRef.current?.pause();
-    keepAliveAudioRef.current?.play().catch(() => {});
+    keepAliveAudioRef.current?.pause();
     clearInterval(ytIntervalRef.current);
     const initPlayer = () => {
+      const mount = document.getElementById('yt-visible-player');
+      if (!mount) {
+        setTimeout(initPlayer, 100);
+        return;
+      }
       if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
         ytPlayerRef.current.loadVideoById(videoId);
         ytPlayerRef.current.playVideo();
       } else if (window.YT && window.YT.Player) {
-        ytPlayerRef.current = new window.YT.Player('yt-hidden-player', {
-          height: '1', width: '1', videoId,
-          playerVars: { autoplay: 1, controls: 0, playsinline: 1 },
+        ytPlayerRef.current = new window.YT.Player('yt-visible-player', {
+          height: '100%', width: '100%', videoId,
+          playerVars: { autoplay: 1, controls: 1, playsinline: 1, rel: 0 },
           events: {
             onReady: (e) => e.target.playVideo(),
             onStateChange: (e) => {
@@ -1022,7 +1027,6 @@ export default function App() {
       YumiMediaSession.controlPlayback({ action: 'play' }).catch(() => setIsPlaying(false));
     } else if (playbackMode === 'audio') audioRef.current?.play().catch(() => setIsPlaying(false));
     else {
-      keepAliveAudioRef.current?.play().catch(() => {});
       ytPlayerRef.current?.playVideo?.();
     }
   };
@@ -1190,9 +1194,7 @@ export default function App() {
         onError={handleAudioError}
       />
       <audio ref={keepAliveAudioRef} src={SILENT_WAV} loop />
-      <div className="fixed -top-10 -left-10 w-1 h-1 opacity-0 pointer-events-none overflow-hidden">
-        <div id="yt-hidden-player"></div>
-      </div>
+
 
       <div>
         <header className="flex items-center justify-between gap-3 mb-5">
@@ -1432,7 +1434,9 @@ export default function App() {
           </div>
 
           <div className="relative z-10 min-h-0 flex-1 px-1">
-            <RadialVisualizer {...vizProps} className="h-full w-full" />
+            {playbackMode === 'youtube'
+              ? <div className="mx-auto w-full max-w-xl aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl"><div id="yt-visible-player" className="h-full w-full" /></div>
+              : <RadialVisualizer {...vizProps} className="h-full w-full" />}
           </div>
 
           <div className="relative z-10 px-5 pb-[calc(env(safe-area-inset-bottom)+42px)]">
