@@ -872,10 +872,25 @@ export default function App() {
         }
       });
     } catch (_) {}
+    const syncVisiblePlaybackState = async () => {
+      if (playbackModeRef.current !== 'audio') return;
+      try {
+        const info = await YumiMediaSession.getPlaybackInfo();
+        if (nativeBackgroundRef.current && typeof info?.isPlaying === 'boolean') {
+          setIsPlaying(info.isPlaying);
+          return;
+        }
+      } catch (_) {}
+      const audio = audioRef.current;
+      if (audio && !audio.paused && !audio.ended) setIsPlaying(true);
+    };
     const handleVisibility = () => {
       if (document.hidden && isPlayingRef.current) {
         if (playbackModeRef.current === 'audio') startBackgroundService(currentTrackRef.current);
         else { ytPlayerRef.current?.pauseVideo?.(); setIsPlaying(false); }
+      } else if (!document.hidden) {
+        // Refresh the play/pause icon from the actual player after returning to the app.
+        syncVisiblePlaybackState();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -1223,6 +1238,13 @@ export default function App() {
     <div className={`min-h-screen bg-gradient-to-b ${activeTheme.bg} text-white flex flex-col justify-between p-4 pb-28 transition-colors duration-500`}>
       <audio
         ref={audioRef}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => {
+          // The WebView element is intentionally paused after audio is handed to
+          // Android's native player. Do not let that pause event overwrite the
+          // native player's real playing state in the UI.
+          if (!nativeBackgroundRef.current && !nativeHandoffRef.current) setIsPlaying(false);
+        }}
         onTimeUpdate={(e) => {
           const cur = e.target.currentTime;
           setProgress(cur);
