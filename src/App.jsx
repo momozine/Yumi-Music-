@@ -735,13 +735,16 @@ export default function App() {
     let readyTimer = null;
     try {
       await YumiMediaSession.requestNotificationsPermission();
+      let resolveNativeReady, rejectNativeReady;
       const nativeReady = new Promise((resolve, reject) => {
-        YumiMediaSession.addListener('mediaAction', ({ action }) => {
-          if (action === 'prepared') resolve(true);
-          if (action === 'error') reject(new Error('Android MediaPlayer could not prepare this stream.'));
-        }).then(listener => { readyListener = listener; }).catch(reject);
-        readyTimer = setTimeout(() => reject(new Error('Timed out waiting for Android audio player.')), 10000);
+        resolveNativeReady = resolve;
+        rejectNativeReady = reject;
       });
+      readyListener = await YumiMediaSession.addListener('mediaAction', ({ action }) => {
+        if (action === 'prepared') resolveNativeReady(true);
+        if (action === 'error') rejectNativeReady(new Error('Android MediaPlayer could not prepare this stream.'));
+      });
+      readyTimer = setTimeout(() => rejectNativeReady(new Error('Timed out waiting for Android audio player.')), 10000);
       await YumiMediaSession.startMediaSession({
         title: track.name || 'Yumi Music',
         artist: track.artist || 'Yumi Music',
