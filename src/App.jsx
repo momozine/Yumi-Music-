@@ -11,14 +11,6 @@ const YumiMediaSession = registerPlugin('YumiMediaSession');
 
 const SECRET_YT_API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY || 'AIzaSyBj0esmpxCgRnK6xQmpmQtjg09Odmt1Qbo';
 
-const PIPED_INSTANCES = [
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.tokhmi.xyz',
-  'https://pipedapi.moomoo.me',
-  'https://api.piped.projectsegfau.lt',
-  'https://pipedapi.adminforge.de'
-];
-
 const PLAYER_THEMES = [
   {
     id: 'midnight', name: 'ليلي عميق',
@@ -728,11 +720,11 @@ export default function App() {
     const audio = audioRef.current;
     // Start Android's foreground media service while the app is still visible.
     // This avoids trying to create the service only after Android backgrounds the WebView.
-    const source = audio?.currentSrc || audio?.src || '';
+    const source = track?.nativeUri || audio?.currentSrc || audio?.src || '';
     if (!track || !source || nativeBackgroundRef.current || nativeHandoffRef.current) return;
     nativeHandoffRef.current = true;
     // Android MediaPlayer cannot open WebView blob: URLs used by locally selected files.
-    if (!(source.startsWith('http://') || source.startsWith('https://'))) {
+    if (!(source.startsWith('http://') || source.startsWith('https://') || source.startsWith('content://'))) {
       // Do not leave the handoff lock set when the source cannot be opened by MediaPlayer.
       nativeHandoffRef.current = false;
       console.warn('Yumi background handoff skipped: source is not a native HTTP(S) stream.');
@@ -925,22 +917,6 @@ export default function App() {
     setIsSearching(false);
   };
 
-  const resolveStreamUrl = async (videoId) => {
-    for (const instance of PIPED_INSTANCES) {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2500);
-        const res = await fetch(`${instance}/streams/${videoId}`, { signal: controller.signal });
-        clearTimeout(timeout);
-        if (!res.ok) continue;
-        const data = await res.json();
-        const audioStreams = (data.audioStreams || []).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-        if (audioStreams.length > 0 && audioStreams[0].url) return audioStreams[0].url;
-      } catch (_) {}
-    }
-    return null;
-  };
-
   const startYtFallback = (videoId) => {
     setPlaybackMode('youtube');
     audioRef.current?.pause();
@@ -994,6 +970,15 @@ export default function App() {
     const g = ensureAudioGraph();
     if (g?.ctx.state === 'suspended') g.ctx.resume().catch(() => {});
     const a = audioRef.current;
+    if (track.nativeUri) {
+      setPlaybackMode('audio');
+      keepAliveAudioRef.current?.pause();
+      setIsLoadingAudio(true);
+      await startBackgroundService(track);
+      setIsLoadingAudio(false);
+      if (!nativeBackgroundRef.current) setIsPlaying(false);
+      return;
+    }
     if (track.isLocal) {
       setPlaybackMode('audio');
       keepAliveAudioRef.current?.pause();
@@ -1002,23 +987,8 @@ export default function App() {
       a.play().catch(() => setIsPlaying(false));
       return;
     }
-    setIsLoadingAudio(true);
-    const streamUrl = await resolveStreamUrl(track.videoId);
-    setIsLoadingAudio(false);
-    if (streamUrl) {
-      setPlaybackMode('audio');
-      keepAliveAudioRef.current?.pause();
-      corsRetryRef.current = false;
-      a.crossOrigin = 'anonymous';
-      a.src = streamUrl;
-      a.load();
-      await startBackgroundService(track);
-      if (!nativeBackgroundRef.current) {
-        a.play().catch(() => startYtFallback(track.videoId));
-      }
-    } else {
-      startYtFallback(track.videoId);
-    }
+    // YouTube videos stay in the official embedded player; no audio extraction.
+    startYtFallback(track.videoId);
   };
 
   const handleAudioError = () => {
@@ -1114,6 +1084,23 @@ export default function App() {
       YumiMediaSession.controlPlayback({ action: 'seek', position: num }).catch(() => {});
     } else if (playbackMode === 'audio' && audioRef.current) audioRef.current.currentTime = num;
     else if (ytPlayerRef.current?.seekTo) ytPlayerRef.current.seekTo(num, true);
+  };
+
+  const pickNativeAudio = async () => {
+    try {
+      const result = await YumiMediaSession.pickAudioFiles();
+      const tracks = (result?.tracks || []).map((item, i) => ({
+        id: item.uri,
+        name: item.name || `Audio ${i + 1}`,
+        artist: tr('ملف محلي', 'Local file', 'Fichier local'),
+        nativeUri: item.uri,
+        isLocal: true
+      }));
+      if (tracks.length) setLocalTracks(prev => [...prev.filter(t => !t.nativeUri), ...tracks]);
+    } catch (error) {
+      console.warn('Native audio picker failed:', error);
+      setSearchError(tr('تعذّر فتح ملفات الصوت على الجهاز', 'Could not open device audio files', 'Impossible d’ouvrir les fichiers audio'));
+    }
   };
 
   const handleFolderSelect = (e) => {
@@ -1315,6 +1302,9 @@ export default function App() {
               <input type="file" ref={fileInputRef} onChange={handleFolderSelect} webkitdirectory="true" directory="true" multiple accept="audio/*" className="hidden" />
               <button onClick={() => fileInputRef.current?.click()} className={`inline-flex items-center gap-2 ${activeTheme.accent} px-5 py-2.5 rounded-xl text-sm font-medium transition`}>
                 <FolderOpen className="w-4 h-4" /> {tr('اختيار مجلد الموسيقى', 'Choose music folder', 'Choisir le dossier de musique')}
+              </button>
+              <button onClick={pickNativeAudio} className="inline-flex items-center gap-2 border border-white/15 bg-white/10 px-5 py-2.5 rounded-xl text-sm font-medium transition">
+                <Music className="w-4 h-4" /> {tr('اختيار ملفات للتشغيل بالخلفية', 'Choose files for background playback', 'Choisir des fichiers pour la lecture en arrière-plan')}
               </button>
             </div>
             <div className="space-y-2">
