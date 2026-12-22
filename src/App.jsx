@@ -725,8 +725,23 @@ export default function App() {
   const startBackgroundService = async (track = currentTrackRef.current) => {
     const audio = audioRef.current;
     if (!track || !audio?.currentSrc || nativeBackgroundRef.current) return;
+    // Android MediaPlayer cannot open WebView blob: URLs used by locally selected files.
+    // Keep WebView playback alive for those sources instead of switching to a player that cannot read them.
+    if (!/^https?:\\/\\//i.test(audio.currentSrc)) {
+      console.warn('Yumi background handoff skipped: source is not a native HTTP(S) stream.');
+      return;
+    }
+    let readyListener = null;
+    let readyTimer = null;
     try {
       await YumiMediaSession.requestNotificationsPermission();
+      const nativeReady = new Promise((resolve, reject) => {
+        YumiMediaSession.addListener('mediaAction', ({ action }) => {
+          if (action === 'prepared') resolve(true);
+          if (action === 'error') reject(new Error('Android MediaPlayer could not prepare this stream.'));
+        }).then(listener => { readyListener = listener; }).catch(reject);
+        readyTimer = setTimeout(() => reject(new Error('Timed out waiting for Android audio player.')), 10000);
+      });
       await YumiMediaSession.startMediaSession({
         title: track.name || 'Yumi Music',
         artist: track.artist || 'Yumi Music',
@@ -736,9 +751,16 @@ export default function App() {
         position: audio.currentTime || 0,
         duration: audio.duration || 0
       });
+      await nativeReady;
       nativeBackgroundRef.current = true;
       audio.pause();
-    } catch (error) { console.warn('Yumi native background playback unavailable:', error); }
+    } catch (error) {
+      console.warn('Yumi native background playback unavailable; keeping WebView audio:', error);
+      try { await YumiMediaSession.stopMediaSession(); } catch (_) {}
+    } finally {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyListener?.remove?.();
+    }
   };
   const stopBackgroundService = async () => {
     try { await YumiMediaSession.stopMediaSession(); } catch (_) {}
@@ -757,14 +779,18 @@ export default function App() {
           try { audio.currentTime = info.position; } catch (_) {}
         }
         try {
+          // The media element is routed through Web Audio; Android may suspend that
+          // AudioContext while the app is backgrounded. Resume it before switching back.
+          const graph = audioGraphRef.current;
+          if (graph?.ctx?.state === 'suspended') await graph.ctx.resume();
           await audio.play();
+          if (audio.paused) throw new Error('HTML audio did not enter playback.');
           setIsPlaying(true);
           await YumiMediaSession.stopMediaSession();
           nativeBackgroundRef.current = false;
           return;
         } catch (playError) {
           console.warn('Web playback is not ready; keeping native playback alive:', playError);
-          // Keep the foreground service running; a later resume event can retry.
           return;
         }
       }
