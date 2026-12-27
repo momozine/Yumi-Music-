@@ -1,4 +1,4 @@
-# Yumi Music Player (v1.6.0)
+# Yumi Music Player (v4.0.29)
 
 ## إعداد Android مع التشغيل في الخلفية وشاشة القفل
 
