@@ -4,13 +4,6 @@
 
 بعد تنزيل المشروع وتثبيت Node.js، نفّذ الأوامر التالية من مجلد المشروع:
 
-```bash
-npm install
-npm run build
-npm run android:integrate
-npx cap sync android
-npx cap open android
-```
 
 الأمر `npm run android:integrate` ينشئ مجلد Android تلقائياً إذا لم يكن موجوداً، ثم يدمج ملفات Java الخاصة بـ Yumi MediaSession ويضيف صلاحيات الإشعارات وخدمة تشغيل الوسائط إلى AndroidManifest.xml. ويمكن إعادة تشغيله بأمان لتحديث ملفات الدمج.
 
